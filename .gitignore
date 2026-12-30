@@ -1,0 +1,12 @@
+# Secrets and local settings
+.env
+.env.local-test
+*.json.key
+*service-account*.json
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
