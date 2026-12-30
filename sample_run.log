@@ -1,0 +1,199 @@
+
+================================================================================
+AI RESEARCH ASSISTANT
+================================================================================
+
+ Configuration:
+   Project ID: gen-lang-client-0975921317
+   Location: global
+   Model: gemini-3.8-flash
+
+🔧 Initializing genai.Client...
+   Using Gemini API key authentication...
+   ✓ Client initialized with API key
+
+📝 Sample Research Queries:
+   1. What are the latest advances in quantum computing error correction?
+   2. How does machine learning improve code review efficiency?
+   3. What are the health impacts of microplastics in marine ecosystems?
+   4. What are the latest types of computer memory?
+
+💡 To research a different topic:
+   • Edit queries list in main.py
+   • Or set RESEARCH_QUERY environment variable
+   • Example: export RESEARCH_QUERY='Your custom question here'
+
+🎯 Running custom research query...
+
+================================================================================
+AI RESEARCH ASSISTANT - EXECUTION
+================================================================================
+
+ Research Query: How do forward deployed engineers secure AI agents in production environments?
+   Pattern: SequentialAgent
+   Execution: (ADK agents + agent.run_async())
+   Model: gemini-3.8-flash
+
+--------------------------------------------------------------------------------
+STAGE 1: Domain Classification 
+--------------------------------------------------------------------------------
+   Gemini is busy (attempt 1/6). Retrying in 4s...
+   ✓ Domain: computer_science
+   ✓ Confidence: 0.95
+   ✓ Complexity: high
+   ✓ Recommended sources: arxiv, scholar, web
+
+--------------------------------------------------------------------------------
+STAGE 2: Source Gathering
+--------------------------------------------------------------------------------
+
+ Source Gathering: How do forward deployed engineers secure AI agents in produc...
+   Pattern: ADK ParallelAgent + SequentialAgent
+   Created SequentialAgent: source_gathering_workflow
+   Type: SequentialAgent
+   Sub-agents: 2
+   Stage 1 (ParallelAgent): parallel_source_searches
+      → Type: ParallelAgent
+      → Sub-agents: 3 parallel searches
+   Stage 2 (Aggregator): source_aggregator
+
+   Executing workflow logic (execution)...
+
+   Stage 1: ParallelAgent (fan-out)
+      → web_search running...
+      ✓ web_search: Found 6 sources
+      → arxiv_search running...
+      ✓ arxiv_search: Found 6 sources
+      → scholar_search running...
+   Gemini is busy (attempt 1/6). Retrying in 4s...
+      ✓ scholar_search: Found 6 sources
+
+   Stage 2: Aggregator (fan-in)
+      → source_aggregator aggregating results...
+   Gemini is busy (attempt 1/6). Retrying in 4s...
+      ✓ Total: 18 sources
+      ✓ Unique: 18 sources
+      ✓ Top sources: 14
+   ✅ Workflow execution completed
+
+--------------------------------------------------------------------------------
+STAGE 3: Research Refinement
+--------------------------------------------------------------------------------
+
+ Research Loop: How do forward deployed engineers secure AI agents in produc...
+   Max Iterations: 3
+   Created LoopAgent: research_refinement_loop
+   Type: LoopAgent
+   Sub-agents: 2 (researcher + critic)
+
+   🔄 Executing LoopAgent logic (execution)...
+
+   Iteration 1/3
+      → researcher generating answer...
+   Gemini is busy (attempt 1/6). Retrying in 4s...
+      ✓ Answer generated (confidence: high)
+      → critic evaluating quality...
+      ✓ Quality: excellent (score: 0.94)
+      Quality threshold met - Loop terminated
+   LoopAgent execution completed (1 iterations)
+
+--------------------------------------------------------------------------------
+STAGE 4: Fact Checking (LlmAgent)
+--------------------------------------------------------------------------------
+   ✓ Credibility Score: 0.86
+   ✓ Verified Claims: 5
+   ✓ Questionable Claims: 1
+
+--------------------------------------------------------------------------------
+STAGE 5: Synthesis (LlmAgent)
+--------------------------------------------------------------------------------
+   ✓ Synthesis completed
+   ✓ Key Insights: 5
+   ✓ Themes: 5
+   ✓ Coherence Score: 0.94
+
+--------------------------------------------------------------------------------
+STAGE 6: Citation Generation (LlmAgent)
+--------------------------------------------------------------------------------
+   Gemini is busy (attempt 1/6). Retrying in 4s...
+   ✓ Citations formatted
+   ✓ Total Citations: 10
+   ✓ Style: APA
+
+================================================================================
+WORKFLOW COMPLETED
+================================================================================
+
+. All 7 stages executed successfully
+
+. Results Summary:
+   • Query: How do forward deployed engineers secure AI agents in production environments?
+   • Domain: computer_science
+   • Sources Found: 18
+   • Research Iterations: 1
+   • Credibility Score: 0.86
+   • Citations: 10
+
+  Execution Method:
+   ✓ All agents inherit from ADK base classes
+   ✓ Executed via agent.run_async() with genai.Client
+   ✓ No ADK server deployment required
+   ✓ Real LLM output from Vertex AI Gemini
+
+--------------------------------------------------------------------------------
+STAGE 7: Performance Evaluation
+--------------------------------------------------------------------------------
+   ✓ Execution Time: 1375.60s
+   ✓ Performance Score: 0.94
+   ✓ Health Status: excellent
+   ✓ Queries Processed: 1
+   ⚠️  Bottlenecks Identified:
+      • Slow response times - optimize source gathering
+
+📄 Generating research report...
+   ✓ Report saved to: /Users/franklawrencejr./.hermes/cache/scratch/udacity-nd906/course2-starter/project-starter/research_report.md
+
+================================================================================
+RESEARCH REPORT PREVIEW
+================================================================================
+
+# Research Report: How do forward deployed engineers secure AI agents in production environments?
+
+## Executive Summary
+Forward Deployed Engineers secure production AI agents through an infrastructure-centric defense-in-depth framework that combines ephemeral runtime sandboxing, dynamic least-privilege identity management, hybrid input-output guardrails, and deterministic human approval checkpoints.
+
+**Domain:** computer_science
+**Credibility Score:** 0.86/1.00
+**Sources Consulted:** 18
+**Research Iterations:** 1
+
+---
+
+## Research Findings
+
+The enterprise deployment of autonomous AI agents introduces an expanded threat landscape characterized by non-deterministic reasoning, direct and indirect prompt injection, and arbitrary external tool execution. Consequently, Forward Deployed Engineers (FDEs) cannot rely exclusively on foundational model alignment or probabilistic guardrails. Instead, they engineer a defense-in-depth architecture that systematically isolates non-deterministic agent workflows within deterministic, enterprise-grade security boundaries, decoupling reasoning from high-privilege execution environments.
+
+At the infrastructure layer, runtime containment serves as the foundational barrier against exploitation. FDEs deploy execution runtimes within ephemeral microVMs (such as AWS Firecracker) or secure container sandboxes (e.g., gVisor, WebAssembly) enforced by strict network egress allowlists. This architecture mitigates the blast radius of potential Remote Code Execution (RCE) and prevents data exfiltration. Tool mediation is concurrently reinforced through zero-trust identity architectures: persistent administrative credentials are substituted with ephemeral, dynamically brokered tokens, ensuring agentic operations adhere strictly to the principle of least privilege.
+
+To safeguard the integrity of tool interactions, FDEs deploy a dual-layer validation framework that pairs semantic safety classifiers with deterministic schema validation. Pre-execution
+
+... (report continues, total 9169 characters)
+
+Full report saved to: /Users/franklawrencejr./.hermes/cache/scratch/udacity-nd906/course2-starter/project-starter/research_report.md
+
+================================================================================
+EXECUTION SUMMARY
+================================================================================
+
+  Workflow Metrics:
+   • Total Stages: 7
+   • Research Iterations: 1
+   • Sources Found: 18
+   • Credibility Score: 0.86
+   • Citations: 10
+   • Execution Time: 1375.60s
+   • Performance Score: 0.94
+   • Health Status: excellent
+
+ Execution successful!
+EXIT_CODE=0
