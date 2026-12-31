@@ -1,104 +1,21 @@
 import json
-from typing import Dict, Any
-from google.adk.agents import LlmAgent
+from typing import Dict, Any, Union
+
 from google import genai
+from google.adk.agents import LlmAgent
+from google.adk.models.base_llm import BaseLlm
 from google.genai.types import GenerateContentConfig
 
-
-class DomainClassifierAgent(LlmAgent):
-    """Classifies research queries into domains."""
-
-    def __init__(self, model: str = "gemini-3.8-flash"):
-        """Initialize domain classifier.
-
-        Args:
-            model: Gemini model name
-        """
-        instruction = """You are a research query classification specialist.
-
-Your role:
-1. Classify research queries into appropriate domains
-2. Provide confidence scores for classification
-3. Analyze query complexity
-4. Recommend appropriate sources
-
-Supported domains:
-- computer_science
-- biology
-- physics
-- chemistry
-- medicine
-- mathematics
-- engineering
-- social_science
-- general
-
-Output format (JSON):
-{
-  "domain": "computer_science",
-  "confidence": 0.95,
-  "complexity": "medium/high/low",
-  "reasoning": "Brief explanation of classification",
-  "recommended_sources": ["web", "arxiv", "scholar"],
-  "keywords": ["key1", "key2", "key3"]
-}"""
-
-        # Initialize ADK LlmAgent
-        super().__init__(
-            name="domain_classifier",
-            model=model,
-            instruction=instruction,
-            generate_content_config=GenerateContentConfig(
-                temperature=0.3,
-                max_output_tokens=8192,
-                response_mime_type="application/json"
-            )
-        )
-
-    def classify(self, client: genai.Client, query: str) -> Dict[str, Any]:
-        """Classify research query using direct genai.Client call.
-
-        execution: Use the agent's configuration but execute directly.
-
-        Args:
-            client: Configured genai.Client
-            query: Research question
-
-        Returns:
-            Classification results
-        """
-        # Use agent's instruction and config for execution
-        prompt = f"{self.instruction}\n\nuser: Classify this research query: {query}"
-
-        response = client.models.generate_content(
-            model=self.model,
-            contents=prompt,
-            config=self.generate_content_config
-        )
-
-        try:
-            result = json.loads(response.text)
-            result['_metadata'] = {
-                'agent': self.name,
-                'execution': 'direct_genai_client'
-            }
-            return result
-        except json.JSONDecodeError:
-            return {
-                'domain': 'general',
-                'confidence': 0.5,
-                'complexity': 'medium',
-                'reasoning': 'Classification failed',
-                'recommended_sources': ['web', 'arxiv', 'scholar'],
-                'keywords': [],
-                '_metadata': {'agent': self.name, 'error': 'json_parse_error'}
-            }
+from agents.adk_runtime import as_llm, run_json_agent
+# One DomainClassifierAgent lives in agents/router.py. It is re-exported here so
+# older imports keep working without a second, diverging copy.
+from agents.router import DomainClassifierAgent  # noqa: F401
 
 
 class FactCheckAgent(LlmAgent):
     """Validates research claims for accuracy (ADK LlmAgent)."""
 
-    def __init__(self, model: str = "gemini-3.8-flash"):
+    def __init__(self, model: Union[str, BaseLlm] = "gemini-3.8-flash"):
         """Initialize fact checker.
 
         Args:
@@ -122,10 +39,9 @@ Output format (JSON):
   "recommendations": ["Suggestions for strengthening claims"]
 }"""
 
-        # Initialize ADK LlmAgent
         super().__init__(
             name="fact_checker",
-            model=model,
+            model=as_llm(model),
             instruction=instruction,
             generate_content_config=GenerateContentConfig(
                 temperature=0.3,
@@ -134,57 +50,42 @@ Output format (JSON):
             )
         )
 
-    def check(self, client: genai.Client, answer: Dict[str, Any],
-              sources: Dict[str, Any] = None) -> Dict[str, Any]:
-        """Fact-check research answer using direct genai.Client call.
+    async def check(self, client: genai.Client, answer: Dict[str, Any],
+                    sources: Dict[str, Any] = None) -> Dict[str, Any]:
+        """Fact-check the research answer by running this agent through the ADK ``Runner``.
 
         Args:
             client: Configured genai.Client
             answer: Research answer to check
-            sources: Source information
+            sources: Stage 2 source information
 
         Returns:
             Fact-check results
         """
-        prompt = f"""{self.instruction}
-
-user: Please fact-check this research answer:
+        user_text = f"""Please fact-check this research answer:
 
 Answer: {answer.get('answer', 'No answer provided')}
 Key Points: {json.dumps(answer.get('key_points', []))}
 """
         if sources:
-            prompt += f"\nSources mentioned: {json.dumps(sources.get('aggregated_sources', {}).get('top_sources', [])[:5], indent=2)}"
+            top_sources = sources.get('aggregated_sources', {}).get('top_sources', [])[:5]
+            user_text += f"\nSources mentioned: {json.dumps(top_sources, indent=2)}"
 
-        response = client.models.generate_content(
-            model=self.model,
-            contents=prompt,
-            config=self.generate_content_config
-        )
-
-        try:
-            result = json.loads(response.text)
-            result['_metadata'] = {
-                'agent': self.name,
-                'execution': 'direct_genai_client'
-            }
-            return result
-        except json.JSONDecodeError:
-            return {
-                'verified_claims': [],
-                'questionable_claims': [],
-                'credibility_score': 0.5,
-                'verification_notes': 'Fact-checking failed',
-                'sources_checked': [],
-                'recommendations': [],
-                '_metadata': {'agent': self.name, 'error': 'json_parse_error'}
-            }
+        fallback = {
+            'verified_claims': [],
+            'questionable_claims': [],
+            'credibility_score': 0.5,
+            'verification_notes': 'Fact-checking failed',
+            'sources_checked': [],
+            'recommendations': [],
+        }
+        return await run_json_agent(self, client, user_text, fallback)
 
 
 class SynthesisAgent(LlmAgent):
     """Synthesizes research findings into coherent narrative (ADK LlmAgent)."""
 
-    def __init__(self, model: str = "gemini-3.8-flash"):
+    def __init__(self, model: Union[str, BaseLlm] = "gemini-3.8-flash"):
         """Initialize synthesis agent.
 
         Args:
@@ -209,10 +110,9 @@ Output format (JSON):
   "executive_summary": "1-2 sentence summary"
 }"""
 
-        # Initialize ADK LlmAgent
         super().__init__(
             name="synthesizer",
-            model=model,
+            model=as_llm(model),
             instruction=instruction,
             generate_content_config=GenerateContentConfig(
                 temperature=0.7,
@@ -221,9 +121,9 @@ Output format (JSON):
             )
         )
 
-    def synthesize(self, client: genai.Client, query: str, answer: Dict[str, Any],
-                    fact_check: Dict[str, Any], sources: Dict[str, Any]) -> Dict[str, Any]:
-        """Synthesize research findings using direct genai.Client call.
+    async def synthesize(self, client: genai.Client, query: str, answer: Dict[str, Any],
+                         fact_check: Dict[str, Any], sources: Dict[str, Any]) -> Dict[str, Any]:
+        """Synthesize research findings by running this agent through the ADK ``Runner``.
 
         Args:
             client: Configured genai.Client
@@ -235,9 +135,7 @@ Output format (JSON):
         Returns:
             Synthesized findings
         """
-        prompt = f"""{self.instruction}
-
-user: Synthesize these research findings:
+        user_text = f"""Synthesize these research findings:
 
 Question: {query}
 
@@ -249,35 +147,21 @@ Credibility: {fact_check.get('credibility_score', 0.5)}
 
 Top Sources: {len(sources.get('aggregated_sources', {}).get('top_sources', []))} sources available"""
 
-        response = client.models.generate_content(
-            model=self.model,
-            contents=prompt,
-            config=self.generate_content_config
-        )
-
-        try:
-            result = json.loads(response.text)
-            result['_metadata'] = {
-                'agent': self.name,
-                'execution': 'direct_genai_client'
-            }
-            return result
-        except json.JSONDecodeError:
-            return {
-                'synthesis': answer.get('answer', 'Synthesis failed'),
-                'key_insights': answer.get('key_points', []),
-                'themes': [],
-                'recommendations': [],
-                'coherence_score': 0.5,
-                'executive_summary': 'Synthesis failed',
-                '_metadata': {'agent': self.name, 'error': 'json_parse_error'}
-            }
+        fallback = {
+            'synthesis': answer.get('answer', 'Synthesis failed'),
+            'key_insights': answer.get('key_points', []),
+            'themes': [],
+            'recommendations': [],
+            'coherence_score': 0.5,
+            'executive_summary': 'Synthesis failed',
+        }
+        return await run_json_agent(self, client, user_text, fallback)
 
 
 class CitationAgent(LlmAgent):
     """Generates properly formatted citations (ADK LlmAgent)."""
 
-    def __init__(self, model: str = "gemini-3.8-flash"):
+    def __init__(self, model: Union[str, BaseLlm] = "gemini-3.8-flash"):
         """Initialize citation agent.
 
         Args:
@@ -305,10 +189,9 @@ Output format (JSON):
   "citation_style": "APA"
 }"""
 
-        # Initialize ADK LlmAgent
         super().__init__(
             name="citation_formatter",
-            model=model,
+            model=as_llm(model),
             instruction=instruction,
             generate_content_config=GenerateContentConfig(
                 temperature=0.1,
@@ -317,8 +200,8 @@ Output format (JSON):
             )
         )
 
-    def format_citations(self, client: genai.Client, sources: Dict[str, Any]) -> Dict[str, Any]:
-        """Format citations for sources using direct genai.Client call.
+    async def format_citations(self, client: genai.Client, sources: Dict[str, Any]) -> Dict[str, Any]:
+        """Format citations by running this agent through the ADK ``Runner``.
 
         Args:
             client: Configured genai.Client
@@ -329,30 +212,14 @@ Output format (JSON):
         """
         top_sources = sources.get('aggregated_sources', {}).get('top_sources', [])
 
-        prompt = f"""{self.instruction}
-
-user: Generate citations for these sources:
+        user_text = f"""Generate citations for these sources:
 
 {json.dumps(top_sources[:10], indent=2)}"""
 
-        response = client.models.generate_content(
-            model=self.model,
-            contents=prompt,
-            config=self.generate_content_config
-        )
-
-        try:
-            result = json.loads(response.text)
-            result['_metadata'] = {
-                'agent': self.name,
-                'execution': 'direct_genai_client'
-            }
-            return result
-        except json.JSONDecodeError:
-            return {
-                'citations': [],
-                'bibliography': '',
-                'total_citations': 0,
-                'citation_style': 'APA',
-                '_metadata': {'agent': self.name, 'error': 'json_parse_error'}
-            }
+        fallback = {
+            'citations': [],
+            'bibliography': '',
+            'total_citations': 0,
+            'citation_style': 'APA',
+        }
+        return await run_json_agent(self, client, user_text, fallback)

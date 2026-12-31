@@ -1,0 +1,62 @@
+{
+  "date": "2026-12-31",
+  "base_commit": "df05ec5",
+  "pytest": {
+    "result": "passed",
+    "tests": 18,
+    "seconds": 6.18,
+    "command": "python -m pytest -q -p no:cacheprovider"
+  },
+  "checks": [
+    "Actual ADK Runner execution of composed workflow objects",
+    "Asynchronous-client barrier proves parallel branches can overlap and aggregation waits",
+    "Sources present in every researcher iteration; final answer and evidence passed to fact checking",
+    "Early approval, maximum iterations and configured threshold tested",
+    "Identical router input repeated independently",
+    "Stage 7 before success; populated required report sections",
+    "Authentication and workflow failures propagate without saving report"
+  ],
+  "retained_live_run": {
+    "capture_date": "2026-12-31",
+    "model": "gemini-3.8-flash",
+    "authentication": "Vertex AI",
+    "elapsed_seconds": 143.07,
+    "domain_runs": [
+      "computer_science",
+      "computer_science"
+    ],
+    "confidence_runs": [
+      0.95,
+      0.95
+    ],
+    "refinement_scores": [
+      0.74,
+      0.96
+    ],
+    "source_count": 19,
+    "ranked_records_handed_to_research": 15,
+    "citations": 10,
+    "provenance": "Captured by python main.py. Independently compared with original live console output, exact match after project ID and local-path redactions. Retained generated report also matched original.",
+    "scope": "Captured before final wording, threshold-consistency and failure-exit corrections. Final code verified by offline tests."
+  },
+  "limitations": [
+    "Search agents produce model-generated candidate references; sources are not independently verified.",
+    "No Udacity resubmission or subsequent grading occurred."
+  ],
+  "sha256": {
+    "agents/adk_runtime.py": "b4dfb9e0c3f489e60c137b2fda56c8d3559f0fab7ded4d8548cba9201943564d",
+    "agents/evaluator.py": "12e6acef7fdc23555cd199b1dfb3b1614c1bb888289af9a358cd9309886fab2e",
+    "agents/fact_checker.py": "4c1ecad38bac75bf070afa18a0fe7b75fedeb82c8c1e9f7f60e1440432894728",
+    "agents/orchestrator.py": "dd62953a95b8e9663007475d4d7eb46d312011595688a237080e333b4baf038b",
+    "agents/other_agents.py": "34ec751150f6c3723383be81c441e8bda37fa8a1970e5dc6239ab9fc62fafc4d",
+    "agents/researcher.py": "49953e489852373d364d791d659ed724567e37ec55e2e4dce6fe836e2bd73673",
+    "agents/router.py": "3ca9170866683774b535631699d34474a76718a39a535c9ffb5b4df5dae6195b",
+    "agents/source_gatherer.py": "0a4c932707cc16e7a3e239b42e08c9d1cbd0d3456e89daba53b4c81808cad9a4",
+    "agents/synthesizer.py": "ad837f6d6f4d81b60553d0272cb3160f4d5dd4f6e104aa1378c66d570cb62a6d",
+    "main.py": "38b48f3cb5323df45183357499e2becb1659291510fb5a77278e87b7c8bc7cf2",
+    "tests/test_workflow.py": "ffc503cf9ae0e924dceb0e55a0f203a7996e9b653049143206a38154b5d5218d",
+    "utils/config.py": "4a0b4113f96f02919b3cfe5b55af4d3400415d5d03d4f6ee2fd399c9934df648",
+    "sample_run.log": "d9354f58e4329d80bc94aef6ac879e3e17013f6a58552c3ef9a97933b25dbc2e",
+    "research_report.md": "f6371e16f535a7266cbd4ca3483c39db0df8f0e546823f87186687de7ef572a2"
+  }
+}

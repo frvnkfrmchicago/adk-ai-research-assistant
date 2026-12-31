@@ -1,10 +1,13 @@
-import json
+import asyncio
 import os
-from typing import Any, Dict
+from typing import Any, Dict, List, Tuple, Union
 
 from google import genai
 from google.adk.agents import LlmAgent
+from google.adk.models.base_llm import BaseLlm
 from google.genai.types import GenerateContentConfig
+
+from agents.adk_runtime import as_llm, run_json_agent
 
 
 class DomainClassifierAgent(LlmAgent):
@@ -16,7 +19,7 @@ class DomainClassifierAgent(LlmAgent):
 
     """
 
-    def __init__(self, model: str = "gemini-3.8-flash"):
+    def __init__(self, model: Union[str, BaseLlm] = "gemini-3.8-flash"):
         """Initialize the domain classifier agent.
 
         Args:
@@ -70,7 +73,7 @@ Be precise in classification but acknowledge uncertainty when present."""
         # so the same query gets the same domain on repeated runs.
         super().__init__(
             name="domain_classifier",
-            model=model,
+            model=as_llm(model),
             instruction=instruction,
             generate_content_config=GenerateContentConfig(
                 temperature=0.3,
@@ -79,10 +82,11 @@ Be precise in classification but acknowledge uncertainty when present."""
             )
         )
 
-    def classify(self, client: genai.Client, query: str) -> Dict[str, Any]:
-        """Classify a research query using a direct genai.Client call.
+    async def classify(self, client: genai.Client, query: str) -> Dict[str, Any]:
+        """Classify a research query by running this agent through the ADK ``Runner``.
 
-        The agent's own instruction and generation config drive the call.
+        Every call is a fresh ADK run with a fresh session, so two calls on the same
+        query are two independent routing decisions that can be compared.
 
         Args:
             client: Configured genai.Client
@@ -91,34 +95,19 @@ Be precise in classification but acknowledge uncertainty when present."""
         Returns:
             Classification results with domain, confidence and complexity
         """
-        prompt = f"{self.instruction}\n\nuser: Classify this research query: {query}"
-
-        response = client.models.generate_content(
-            model=self.model,
-            contents=prompt,
-            config=self.generate_content_config
-        )
-
-        try:
-            result = json.loads(response.text)
-        except json.JSONDecodeError:
-            result = {
-                'domain': 'interdisciplinary',
-                'confidence': 0.5,
-                'complexity': 'moderate',
-                'reasoning': 'Classification failed - JSON parse error',
-                'alternative_domains': [],
-                'recommended_sources': ['web', 'arxiv', 'scholar'],
-                'specialist_agent': 'interdisciplinary_specialist',
-                '_metadata': {'agent': self.name, 'error': 'json_parse_error'}
-            }
-
-        result.setdefault('specialist_agent', f"{result.get('domain', 'general')}_specialist")
-        result['_metadata'] = {
-            'agent': self.name,
-            'model': self.model,
-            'execution': 'direct_genai_client'
+        fallback = {
+            'domain': 'interdisciplinary',
+            'confidence': 0.5,
+            'complexity': 'moderate',
+            'reasoning': 'Classification failed - JSON parse error',
+            'alternative_domains': [],
+            'recommended_sources': ['web', 'arxiv', 'scholar'],
+            'specialist_agent': 'interdisciplinary_specialist',
         }
+        result = await run_json_agent(
+            self, client, f"Classify this research query: {query}", fallback
+        )
+        result.setdefault('specialist_agent', f"{result.get('domain', 'general')}_specialist")
         return result
 
 
@@ -128,7 +117,7 @@ class QueryComplexityAgent(LlmAgent):
 
     """
 
-    def __init__(self, model: str = "gemini-3.8-flash"):
+    def __init__(self, model: Union[str, BaseLlm] = "gemini-3.8-flash"):
         """Initialize the complexity assessment agent.
 
         Args:
@@ -168,7 +157,7 @@ Use this to help allocate appropriate resources for each query."""
 
         super().__init__(
             name="complexity_assessor",
-            model=model,
+            model=as_llm(model),
             instruction=instruction,
             generate_content_config=GenerateContentConfig(
                 temperature=0.2,
@@ -178,7 +167,7 @@ Use this to help allocate appropriate resources for each query."""
         )
 
 
-def route_query(client: genai.Client, query: str, model: str = "gemini-3.8-flash") -> Dict[str, Any]:
+async def route_query(client: genai.Client, query: str, model: str = "gemini-3.8-flash") -> Dict[str, Any]:
     """Route a query to the specialist agent that should handle it.
 
     Args:
@@ -190,7 +179,7 @@ def route_query(client: genai.Client, query: str, model: str = "gemini-3.8-flash
         The classification plus the chosen route
     """
     classifier = DomainClassifierAgent(model=model)
-    classification = classifier.classify(client, query)
+    classification = await classifier.classify(client, query)
 
     domain = classification.get('domain', 'interdisciplinary')
     classification['route'] = {
@@ -200,12 +189,41 @@ def route_query(client: genai.Client, query: str, model: str = "gemini-3.8-flash
     return classification
 
 
-if __name__ == "__main__":
-    # Determinism check: the same query should land in the same domain each time.
-    client = genai.Client(api_key=os.environ["GOOGLE_API_KEY"])
-    query = "How do forward deployed engineers secure AI agents in production environments?"
+async def check_routing_determinism(
+    client: genai.Client,
+    query: str,
+    model: str = "gemini-3.8-flash",
+    runs: int = 2,
+) -> Tuple[List[Dict[str, Any]], bool]:
+    """Classify the same query ``runs`` times through the ADK ``Runner``.
 
-    for run in range(1, 4):
-        result = route_query(client, query)
+    Returns every run's classification and whether all runs chose the same domain.
+    """
+    results = []
+    for _ in range(runs):
+        results.append(await route_query(client, query, model=model))
+    consistent = len({result.get('domain') for result in results}) == 1
+    return results, consistent
+
+
+async def _determinism_demo():
+    query = "How do forward deployed engineers secure AI agents in production environments?"
+    api_key = os.environ.get("GOOGLE_API_KEY") or os.environ.get("GEMINI_API_KEY")
+    if api_key:
+        client = genai.Client(api_key=api_key)
+    else:
+        client = genai.Client(
+            vertexai=True,
+            project=os.environ["PROJECT_ID"],
+            location=os.environ.get("LOCATION", "global"),
+        )
+    results, consistent = await check_routing_determinism(client, query, runs=3)
+    for run, result in enumerate(results, 1):
         print(f"Run {run}: Domain: {result['domain']} | Confidence: {result['confidence']:.2f} "
               f"| Routed to: {result['route']['agent']}")
+    print(f"Consistent domain across runs: {consistent}")
+
+
+if __name__ == "__main__":
+    # Determinism check: the same query should land in the same domain each time.
+    asyncio.run(_determinism_demo())

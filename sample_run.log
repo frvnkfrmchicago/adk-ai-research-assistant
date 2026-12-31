@@ -4,7 +4,7 @@ AI RESEARCH ASSISTANT
 ================================================================================
 
  Configuration:
-   Project ID: lab19366369-1798671410
+   Project ID: <PROJECT_ID>
    Location: global
    Model: gemini-3.8-flash
 
@@ -31,12 +31,15 @@ AI RESEARCH ASSISTANT - EXECUTION
 
  Research Query: How do forward deployed engineers secure AI agents in production environments?
    Pattern: SequentialAgent
-   Execution: (ADK agents + agent.run_async())
+   Execution: ADK Runner + InMemorySessionService (runner.run_async)
    Model: gemini-3.8-flash
 
 --------------------------------------------------------------------------------
 STAGE 1: Domain Classification 
 --------------------------------------------------------------------------------
+   Router run 1: Domain: computer_science | Confidence: 0.95
+   Router run 2: Domain: computer_science | Confidence: 0.95
+   ✓ Router consistent across runs: True
    ✓ Domain: computer_science
    ✓ Confidence: 0.95
    ✓ Complexity: high
@@ -56,21 +59,29 @@ STAGE 2: Source Gathering
       → Sub-agents: 3 parallel searches
    Stage 2 (Aggregator): source_aggregator
 
-   Executing workflow logic (execution)...
+   Executing with ADK Runner + InMemorySessionService (runner.run_async)...
 
    Stage 1: ParallelAgent (fan-out)
-      → web_search running...
-      ✓ web_search: Found 6 sources
-      → arxiv_search running...
+      [09:38:13.708] → web_search started
+      [09:38:13.719] → arxiv_search started
+      [09:38:13.723] → scholar_search started
+      [09:38:28.905] ✓ arxiv_search finished
+      [09:38:30.144] ✓ scholar_search finished
+      [09:38:30.264] ✓ web_search finished
+      [09:38:30.265] → source_aggregator started
+      [09:38:49.178] ✓ source_aggregator finished
+      ✓ web_search: Found 7 sources
       ✓ arxiv_search: Found 6 sources
-      → scholar_search running...
       ✓ scholar_search: Found 6 sources
 
    Stage 2: Aggregator (fan-in)
-      → source_aggregator aggregating results...
-      ✓ Total: 18 sources
-      ✓ Unique: 18 sources
-      ✓ Top sources: 12
+      ✓ Total: 19 sources
+      ✓ Unique: 19 sources
+      ✓ Top sources: 15
+
+   Concurrency check (from the timestamps above):
+      ✓ Searches overlapped in time: True
+      ✓ Aggregator started after all 3 searches finished: True
    ✅ Workflow execution completed
 
 --------------------------------------------------------------------------------
@@ -82,29 +93,42 @@ STAGE 3: Research Refinement
    Created LoopAgent: research_refinement_loop
    Type: LoopAgent
    Sub-agents: 2 (researcher + critic)
+   Sources handed from Stage 2 into the session state: 15
 
-   🔄 Executing LoopAgent logic (execution)...
+   🔄 Executing LoopAgent with ADK Runner + InMemorySessionService (runner.run_async)...
+      [09:38:49.183] → researcher started
 
    Iteration 1/3
-      → researcher generating answer...
       ✓ Answer generated (confidence: high)
-      → critic evaluating quality...
-      ✓ Quality: excellent (score: 0.94)
-      Quality threshold met - Loop terminated
-   LoopAgent execution completed (1 iterations)
+      [09:39:04.224] ✓ researcher finished
+      [09:39:04.224] → critic started
+      ✓ Quality: needs_improvement (score: 0.74)
+      Quality below threshold (0.90) - Continue refining...
+      Feedback: To meet the 'excellent' criteria, the next draft must: (1) Add at least two conc...
+      [09:39:15.756] ✓ critic finished
+      [09:39:15.756] → researcher started
+
+   Iteration 2/3
+      ✓ Answer generated (confidence: high)
+      [09:39:35.948] ✓ researcher finished
+      [09:39:35.948] → critic started
+      ✓ Quality: excellent (score: 0.96)
+      Quality threshold met - ADK LoopAgent terminated by escalate=True
+      [09:39:43.317] ✓ critic finished
+   LoopAgent execution completed (2 iterations)
 
 --------------------------------------------------------------------------------
 STAGE 4: Fact Checking (LlmAgent)
 --------------------------------------------------------------------------------
-   ✓ Credibility Score: 0.88
-   ✓ Verified Claims: 6
+   ✓ Credibility Score: 0.91
+   ✓ Verified Claims: 8
    ✓ Questionable Claims: 2
 
 --------------------------------------------------------------------------------
 STAGE 5: Synthesis (LlmAgent)
 --------------------------------------------------------------------------------
    ✓ Synthesis completed
-   ✓ Key Insights: 3
+   ✓ Key Insights: 4
    ✓ Themes: 5
    ✓ Coherence Score: 0.94
 
@@ -115,6 +139,16 @@ STAGE 6: Citation Generation (LlmAgent)
    ✓ Total Citations: 10
    ✓ Style: APA
 
+--------------------------------------------------------------------------------
+STAGE 7: Performance Evaluation
+--------------------------------------------------------------------------------
+   ✓ Execution Time: 143.07s
+   ✓ Performance Score: 0.96
+   ✓ Health Status: excellent
+   ✓ Queries Processed: 1
+   ⚠️  Bottlenecks Identified:
+      • Slow response times - optimize source gathering
+
 ================================================================================
 WORKFLOW COMPLETED
 ================================================================================
@@ -124,29 +158,19 @@ WORKFLOW COMPLETED
 . Results Summary:
    • Query: How do forward deployed engineers secure AI agents in production environments?
    • Domain: computer_science
-   • Sources Found: 18
-   • Research Iterations: 1
-   • Credibility Score: 0.88
+   • Sources Found: 19
+   • Research Iterations: 2
+   • Credibility Score: 0.91
    • Citations: 10
 
   Execution Method:
-   ✓ All agents inherit from ADK base classes
-   ✓ Executed via agent.run_async() with genai.Client
-   ✓ No ADK server deployment required
-   ✓ Real LLM output from Vertex AI Gemini
-
---------------------------------------------------------------------------------
-STAGE 7: Performance Evaluation
---------------------------------------------------------------------------------
-   ✓ Execution Time: 136.73s
-   ✓ Performance Score: 0.94
-   ✓ Health Status: excellent
-   ✓ Queries Processed: 1
-   ⚠️  Bottlenecks Identified:
-      • Slow response times - optimize source gathering
+   ✓ Every stage ran through ADK Runner + InMemorySessionService
+   ✓ ParallelAgent, SequentialAgent and LoopAgent scheduled by ADK
+   ✓ Stage 2 sources reached the Stage 3 researcher through session state
+   ✓ Real LLM output from Gemini through genai.Client
 
 📄 Generating research report...
-   ✓ Report saved to: /voc/work/c2-research/research_report.md
+   ✓ Report saved to: ./research_report.md
 
 ================================================================================
 RESEARCH REPORT PREVIEW
@@ -155,24 +179,24 @@ RESEARCH REPORT PREVIEW
 # Research Report: How do forward deployed engineers secure AI agents in production environments?
 
 ## Executive Summary
-Forward deployed engineers secure enterprise AI agents through a comprehensive defense-in-depth framework that incorporates microVM runtime isolation, least-privilege ephemeral credentialing, and deterministic guardrails. By combining human-in-the-loop checkpoints for critical side-effects with full-graph semantic observability, this architecture effectively neutralizes AI-native threats like indirect prompt injection and excessive agency.
+Forward deployed engineers secure enterprise AI agents by operationalizing a zero-trust architecture featuring isolated micro-runtimes, ephemeral token-based authorization, and dual-layer deterministic and semantic guardrails. This defense-in-depth model balances measurable latency and cost trade-offs against inherent limitations in formal prompt-injection prevention and distributed state idempotency.
 
 **Domain:** computer_science
-**Credibility Score:** 0.88/1.00
-**Sources Consulted:** 18
-**Research Iterations:** 1
+**Credibility Score:** 0.91/1.00
+**Sources Consulted:** 19
+**Research Iterations:** 2
 
 ---
 
 ## Research Findings
 
-The operationalization of autonomous AI agents within enterprise production environments introduces a paradigm shift in application security. Unlike traditional static machine learning models or stateless conversational interfaces, agentic systems exhibit functional agency—the autonomy to interpret context, query internal datastores, dynamically synthesize code, and invoke external APIs. Consequently, forward deployed engineers (FDEs) face threat vectors that transcend conventional software vulnerabilities, confronting novel AI-native failure modes including indirect prompt injection, confused deputy exploits, and unintended privilege escalation through recursive tool use. To counteract these risks, FDEs employ an architectural defense-in-depth model that bridges enterprise cybersecurity with model-level containment strategies.
+Forward deployed engineers (FDEs) secure enterprise autonomous AI agents by institutionalizing a zero-trust, defense-in-depth architecture that treats all model outputs and intermediate reasoning artifacts as untrusted execution payloads. Operating inside client-managed Virtual Private Clouds (VPCs) and corporate enterprise perimeters, this approach shifts away from perimeter-only defenses toward dynamic runtime containment and structural architectural separation. Central to this paradigm is the segregation of execution environments using lightweight virtualization technologies—such as AWS Firecracker microVMs or WebAssembly (Wasm) runtimes—alongside multi-agent architectural patterns like AgentIsolate, which rigorously decouple untrusted data ingestion sub-agents from privileged tool-calling components to mitigate indirect prompt injection vectors.
 
-At the foundational execution layer, securing agents requires eliminating ambient host access through strict runtime isolation. FDEs containerize dynamic execution environments using lightweight micro-virtual machines—such as AWS Firecracker and gVisor—or isolated WebAssembly (Wasm) runtimes. This architectural containment guarantees that even if a model's contextual reasoning is hijacked via malicious input, resulting code executions cannot trav
+Identity, credential hygiene, and execution governance form the secondary operational perimeter. Modern agentic architectures systematically abandon long-lived static service credentials in favor of ephemeral, context-aware Identity and Access Management (IAM). Using contextual OAuth token exchange mechanisms, credentials are minted just-in-time, constrained exclusively to the specific parameters of an individual tool-call invocation, and revoked upon completion 
 
-... (report continues, total 9953 characters)
+... (report continues, total 9973 characters)
 
-Full report saved to: /voc/work/c2-research/research_report.md
+Full report saved to: ./research_report.md
 
 ================================================================================
 EXECUTION SUMMARY
@@ -180,12 +204,12 @@ EXECUTION SUMMARY
 
   Workflow Metrics:
    • Total Stages: 7
-   • Research Iterations: 1
-   • Sources Found: 18
-   • Credibility Score: 0.88
+   • Research Iterations: 2
+   • Sources Found: 19
+   • Credibility Score: 0.91
    • Citations: 10
-   • Execution Time: 136.73s
-   • Performance Score: 0.94
+   • Execution Time: 143.07s
+   • Performance Score: 0.96
    • Health Status: excellent
 
  Execution successful!

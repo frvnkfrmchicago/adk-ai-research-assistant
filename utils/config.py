@@ -22,7 +22,7 @@ class Config:
 
         # Research Settings
         self.max_iterations = int(os.getenv("MAX_ITERATIONS", "3"))
-        self.quality_threshold = float(os.getenv("QUALITY_THRESHOLD", "0.8"))
+        self.quality_threshold = float(os.getenv("QUALITY_THRESHOLD", "0.9"))
 
         # Validate required settings
         if not self.project_id:

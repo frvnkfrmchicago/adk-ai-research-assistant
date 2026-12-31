@@ -1,16 +1,28 @@
 import json
-import asyncio
-from typing import Dict, Any, List
-from google.adk.agents import LlmAgent, ParallelAgent, SequentialAgent
+from typing import Any, Dict, List, Optional, Union
+
 from google import genai
+from google.adk.agents import LlmAgent, ParallelAgent, SequentialAgent
+from google.adk.agents.readonly_context import ReadonlyContext
+from google.adk.models.base_llm import BaseLlm
 from google.genai.types import GenerateContentConfig
 
+from agents.adk_runtime import (
+    as_llm,
+    bind_client,
+    parse_json,
+    run_adk,
+    timing_callbacks,
+)
 
-class WebSearchAgent(LlmAgent):
-    """Simulates web search using LLM (ADK LlmAgent)."""
+# Session-state keys. Each search agent writes its answer to its own key (output_key),
+# and the aggregator reads all three, so ADK carries the data between the stages.
+WEB_KEY = "web_results"
+ARXIV_KEY = "arxiv_results"
+SCHOLAR_KEY = "scholar_results"
+AGGREGATED_KEY = "aggregated_sources"
 
-    def __init__(self, model: str = "gemini-3.8-flash"):
-        instruction = """You are a web search specialist that finds relevant online sources.
+WEB_INSTRUCTION = """You are a web search specialist that finds relevant online sources.
 
 Generate 5-10 realistic web search results with:
 - Diverse source types (blogs, documentation, news, tutorials, forums)
@@ -34,51 +46,7 @@ Output format (JSON):
   "search_time": 0.5
 }"""
 
-        # Initialize ADK LlmAgent 
-        super().__init__(
-            name="web_search",
-            model=model,
-            instruction=instruction,
-            generate_content_config=GenerateContentConfig(
-                temperature=0.8,
-                max_output_tokens=8192,
-                response_mime_type="application/json"
-            )
-        )
-
-    def search(self, client: genai.Client, query: str) -> Dict[str, Any]:
-        """Execute search using direct genai.Client call (execution)."""
-        prompt = f"{self.instruction}\n\nuser: Search query: {query}\n\nGenerate realistic web search results for this query."
-
-        response = client.models.generate_content(
-            model=self.model,
-            contents=prompt,
-            config=self.generate_content_config
-        )
-
-        try:
-            result = json.loads(response.text)
-            result['_metadata'] = {
-                'agent': self.name,
-                'source_type': 'web',
-                'execution': 'direct_genai_client'
-            }
-            return result
-        except json.JSONDecodeError:
-            return {
-                'source_type': 'web',
-                'results': [],
-                'total_found': 0,
-                'search_time': 0.0,
-                '_metadata': {'agent': self.name, 'error': 'json_parse_error'}
-            }
-
-
-class ArxivSearchAgent(LlmAgent):
-    """Simulates arXiv academic paper search using LLM (ADK LlmAgent)."""
-
-    def __init__(self, model: str = "gemini-3.8-flash"):
-        instruction = """You are an arXiv academic paper search specialist.
+ARXIV_INSTRUCTION = """You are an arXiv academic paper search specialist.
 
 Generate 5-8 realistic arXiv papers with:
 - Academic paper titles
@@ -104,51 +72,7 @@ Output format (JSON):
   "search_time": 0.3
 }"""
 
-        # Initialize ADK LlmAgent 
-        super().__init__(
-            name="arxiv_search",
-            model=model,
-            instruction=instruction,
-            generate_content_config=GenerateContentConfig(
-                temperature=0.8,
-                max_output_tokens=8192,
-                response_mime_type="application/json"
-            )
-        )
-
-    def search(self, client: genai.Client, query: str) -> Dict[str, Any]:
-        """Execute search using direct genai.Client call (execution)."""
-        prompt = f"{self.instruction}\n\nuser: Search query: {query}\n\nGenerate realistic arXiv papers for this query."
-
-        response = client.models.generate_content(
-            model=self.model,
-            contents=prompt,
-            config=self.generate_content_config
-        )
-
-        try:
-            result = json.loads(response.text)
-            result['_metadata'] = {
-                'agent': self.name,
-                'source_type': 'arxiv',
-                'execution': 'direct_genai_client'
-            }
-            return result
-        except json.JSONDecodeError:
-            return {
-                'source_type': 'arxiv',
-                'results': [],
-                'total_found': 0,
-                'search_time': 0.0,
-                '_metadata': {'agent': self.name, 'error': 'json_parse_error'}
-            }
-
-
-class ScholarSearchAgent(LlmAgent):
-    """Simulates Google Scholar academic search using LLM (ADK LlmAgent)."""
-
-    def __init__(self, model: str = "gemini-3.8-flash"):
-        instruction = """You are a Google Scholar search specialist.
+SCHOLAR_INSTRUCTION = """You are a Google Scholar search specialist.
 
 Generate 5-8 realistic academic publications with:
 - Academic titles (papers, theses, books)
@@ -176,52 +100,7 @@ Output format (JSON):
   "search_time": 0.4
 }"""
 
-        # Initialize ADK LlmAgent
-        super().__init__(
-            name="scholar_search",
-            model=model,
-            instruction=instruction,
-            generate_content_config=GenerateContentConfig(
-                temperature=0.8,
-                max_output_tokens=8192,
-                response_mime_type="application/json"
-            )
-        )
-
-    def search(self, client: genai.Client, query: str) -> Dict[str, Any]:
-        """Execute search using direct genai.Client call (execution)."""
-        prompt = f"{self.instruction}\n\nuser: Search query: {query}\n\nGenerate realistic Google Scholar results for this query."
-
-        response = client.models.generate_content(
-            model=self.model,
-            contents=prompt,
-            config=self.generate_content_config
-        )
-
-        try:
-            result = json.loads(response.text)
-            result['_metadata'] = {
-                'agent': self.name,
-                'source_type': 'scholar',
-                'execution': 'direct_genai_client'
-            }
-            return result
-        except json.JSONDecodeError:
-            return {
-                'source_type': 'scholar',
-                'results': [],
-                'total_found': 0,
-                'search_time': 0.0,
-                '_metadata': {'agent': self.name, 'error': 'json_parse_error'}
-            }
-
-
-class SourceAggregatorAgent(LlmAgent):
-    """Aggregates and ranks sources from multiple search agents."""
-
-    def __init__(self, model: str = "gemini-3.8-flash"):
-        """Initialize aggregator agent."""
-        instruction = """You are a source aggregation specialist.
+AGGREGATOR_INSTRUCTION = """You are a source aggregation specialist.
 
 Your role:
 1. Combine search results from multiple sources (web, arXiv, Google Scholar)
@@ -252,72 +131,136 @@ Output format (JSON):
 
 Select the top 10-15 most relevant sources."""
 
-        # Initialize ADK LlmAgent
+
+def _search_instruction(base: str, request: str):
+    """Instruction provider: the base instruction plus this run's query from session state."""
+
+    def provider(context: ReadonlyContext) -> str:
+        query = context.state.get("query", "")
+        return f"{base}\n\nSearch query: {query}\n\n{request}"
+
+    return provider
+
+
+def _search_config() -> GenerateContentConfig:
+    return GenerateContentConfig(
+        temperature=0.8,
+        max_output_tokens=8192,
+        response_mime_type="application/json",
+    )
+
+
+class WebSearchAgent(LlmAgent):
+    """Simulates web search using LLM (ADK LlmAgent)."""
+
+    def __init__(self, model: Union[str, BaseLlm] = "gemini-3.8-flash", **kwargs):
+        super().__init__(
+            name="web_search",
+            model=as_llm(model),
+            instruction=_search_instruction(
+                WEB_INSTRUCTION, "Generate realistic web search results for this query."
+            ),
+            include_contents="none",
+            output_key=WEB_KEY,
+            generate_content_config=_search_config(),
+            **kwargs,
+        )
+
+
+class ArxivSearchAgent(LlmAgent):
+    """Simulates arXiv academic paper search using LLM (ADK LlmAgent)."""
+
+    def __init__(self, model: Union[str, BaseLlm] = "gemini-3.8-flash", **kwargs):
+        super().__init__(
+            name="arxiv_search",
+            model=as_llm(model),
+            instruction=_search_instruction(
+                ARXIV_INSTRUCTION, "Generate realistic arXiv papers for this query."
+            ),
+            include_contents="none",
+            output_key=ARXIV_KEY,
+            generate_content_config=_search_config(),
+            **kwargs,
+        )
+
+
+class ScholarSearchAgent(LlmAgent):
+    """Simulates Google Scholar academic search using LLM (ADK LlmAgent)."""
+
+    def __init__(self, model: Union[str, BaseLlm] = "gemini-3.8-flash", **kwargs):
+        super().__init__(
+            name="scholar_search",
+            model=as_llm(model),
+            instruction=_search_instruction(
+                SCHOLAR_INSTRUCTION, "Generate realistic Google Scholar results for this query."
+            ),
+            include_contents="none",
+            output_key=SCHOLAR_KEY,
+            generate_content_config=_search_config(),
+            **kwargs,
+        )
+
+
+def _search_payloads(state) -> List[Dict[str, Any]]:
+    """The three search answers from session state, parsed, in a fixed order."""
+    payloads = []
+    for key, source_type in ((WEB_KEY, "web"), (ARXIV_KEY, "arxiv"), (SCHOLAR_KEY, "scholar")):
+        parsed = parse_json(state.get(key)) or {
+            "source_type": source_type, "results": [], "total_found": 0, "search_time": 0.0,
+        }
+        payloads.append(parsed)
+    return payloads
+
+
+def _aggregator_instruction(context: ReadonlyContext) -> str:
+    payloads = _search_payloads(context.state)
+    return (
+        f"{AGGREGATOR_INSTRUCTION}\n\n"
+        f"Please aggregate these search results:\n\n{json.dumps(payloads, indent=2)}"
+    )
+
+
+class SourceAggregatorAgent(LlmAgent):
+    """Aggregates and ranks sources from multiple search agents."""
+
+    def __init__(self, model: Union[str, BaseLlm] = "gemini-3.8-flash", **kwargs):
+        """Initialize aggregator agent."""
         super().__init__(
             name="source_aggregator",
-            model=model,
-            instruction=instruction,
+            model=as_llm(model),
+            instruction=_aggregator_instruction,
+            include_contents="none",
+            output_key=AGGREGATED_KEY,
             generate_content_config=GenerateContentConfig(
                 temperature=0.3,
                 max_output_tokens=8192,
                 response_mime_type="application/json"
-            )
+            ),
+            **kwargs,
         )
 
-    def aggregate(self, client: genai.Client, search_results: List[Dict[str, Any]]) -> Dict[str, Any]:
-        """Aggregate results from multiple searches using direct genai.Client call (execution)."""
-        prompt = f"""{self.instruction}
 
-user: Please aggregate these search results:
-
-{json.dumps(search_results, indent=2)}"""
-
-        response = client.models.generate_content(
-            model=self.model,
-            contents=prompt,
-            config=self.generate_content_config
-        )
-
-        try:
-            result = json.loads(response.text)
-            result['_metadata'] = {
-                'agent': self.name,
-                'execution': 'direct_genai_client',
-                'input_sources': len(search_results)
-            }
-            return result
-        except json.JSONDecodeError:
-            total = sum(r.get('total_found', 0) for r in search_results)
-            return {
-                'total_sources': total,
-                'unique_sources': total,
-                'top_sources': [],
-                'sources_by_type': {'web': 0, 'arxiv': 0, 'scholar': 0},
-                'aggregation_summary': 'Aggregation failed - JSON parse error',
-                '_metadata': {'agent': self.name, 'error': 'json_parse_error'}
-            }
-
-
-def create_source_gathering_workflow(model: str = "gemini-3.8-flash") -> SequentialAgent:
+def create_source_gathering_workflow(
+    model: Union[str, BaseLlm] = "gemini-3.8-flash",
+    timeline: Optional[List[Dict[str, Any]]] = None,
+) -> SequentialAgent:
     """
     Creates a SequentialAgent with ParallelAgent for source gathering.
 
     Args:
         model: Gemini model to use
+        timeline: Optional list that collects start/finish times for every agent
 
     Returns:
         SequentialAgent configured for parallel source gathering
     """
-    # Create specialized search agents
-    web_search = WebSearchAgent(model=model)
-    arxiv_search = ArxivSearchAgent(model=model)
-    scholar_search = ScholarSearchAgent(model=model)
-    aggregator = SourceAggregatorAgent(model=model)
+    callbacks = timing_callbacks(timeline)
 
-    # TODO 3: Create ParallelAgent for concurrent searches
-    #
-    # Create a ParallelAgent that runs all three search agents concurrently.
-    # This is the "fan-out" part of the fan-out/fan-in pattern.
+    # Create specialized search agents
+    web_search = WebSearchAgent(model=model, **callbacks)
+    arxiv_search = ArxivSearchAgent(model=model, **callbacks)
+    scholar_search = ScholarSearchAgent(model=model, **callbacks)
+    aggregator = SourceAggregatorAgent(model=model, **callbacks)
 
     # Fan-out: all three searches run at the same time
     parallel_searches = ParallelAgent(
@@ -325,13 +268,6 @@ def create_source_gathering_workflow(model: str = "gemini-3.8-flash") -> Sequent
         sub_agents=[web_search, arxiv_search, scholar_search],
         description="Runs web, arXiv and Google Scholar searches concurrently (fan-out).",
     )
-
-    # TODO 4: Wrap with SequentialAgent
-    #
-    # Create a SequentialAgent that orchestrates the workflow:
-    # 1. First runs the ParallelAgent (fan-out: all searches run concurrently)
-    # 2. Then runs the aggregator (fan-in: combines all results)
-
 
     # Fan-in: the parallel stage first, then the aggregator combines the results
     source_gathering_workflow = SequentialAgent(
@@ -343,18 +279,34 @@ def create_source_gathering_workflow(model: str = "gemini-3.8-flash") -> Sequent
     return source_gathering_workflow
 
 
+def check_overlap(timeline: List[Dict[str, Any]]) -> Dict[str, Any]:
+    """Did the three searches overlap, and did the aggregator wait for all of them?"""
+    search_names = ["web_search", "arxiv_search", "scholar_search"]
+    starts = {e["agent"]: e["at"] for e in timeline if e["event"] == "start"}
+    ends = {e["agent"]: e["at"] for e in timeline if e["event"] == "end"}
+    if not all(name in starts and name in ends for name in search_names):
+        return {"searches_overlapped": False, "aggregator_after_all_searches": False}
+    latest_start = max(starts[name] for name in search_names)
+    earliest_end = min(ends[name] for name in search_names)
+    latest_end = max(ends[name] for name in search_names)
+    aggregator_start = starts.get("source_aggregator")
+    return {
+        "searches_overlapped": latest_start < earliest_end,
+        "aggregator_after_all_searches": bool(aggregator_start and aggregator_start >= latest_end),
+    }
+
+
 async def execute_source_gathering(
     client: genai.Client,
     query: str,
     model: str = "gemini-3.8-flash"
 ) -> Dict[str, Any]:
     """
-    Execute parallel source gathering workflow using ADK ParallelAgent + SequentialAgent.
+    Execute the source gathering workflow with ADK's ``Runner``.
 
-    EXECUTION:
-    - Manually executes workflow logic 
-    - Uses genai.Client directly for real LLM output
-    - Uses asyncio.gather for true parallelism
+    ``SequentialAgent`` runs the ``ParallelAgent`` first, then the aggregator.
+    The three searches make non-blocking model calls, so ADK schedules them
+    concurrently and the logged timestamps overlap.
 
     Args:
         client: Configured genai.Client
@@ -367,72 +319,65 @@ async def execute_source_gathering(
     print(f"\n Source Gathering: {query[:60]}...")
     print(f"   Pattern: ADK ParallelAgent + SequentialAgent")
 
-    # Create SequentialAgent with ParallelAgent 
-    workflow = create_source_gathering_workflow(model=model)
+    timeline: List[Dict[str, Any]] = []
+    workflow = create_source_gathering_workflow(model=model, timeline=timeline)
+    bind_client(workflow, client)
+
+    parallel_stage = workflow.sub_agents[0]  # ParallelAgent
+    aggregator = workflow.sub_agents[1]      # SourceAggregatorAgent
 
     print(f"   Created SequentialAgent: {workflow.name}")
     print(f"   Type: {type(workflow).__name__}")
     print(f"   Sub-agents: {len(workflow.sub_agents)}")
-
-    # Get the sub-agents from SequentialAgent
-    parallel_stage = workflow.sub_agents[0]  # ParallelAgent
-    aggregator = workflow.sub_agents[1]      # AggregatorAgent
-
     print(f"   Stage 1 (ParallelAgent): {parallel_stage.name}")
     print(f"      → Type: {type(parallel_stage).__name__}")
     print(f"      → Sub-agents: {len(parallel_stage.sub_agents)} parallel searches")
-
     print(f"   Stage 2 (Aggregator): {aggregator.name}")
-
-    # Manually execute the workflow logic 
-    print(f"\n   Executing workflow logic (execution)...")
-
-    # STAGE 1: Execute parallel searches (fan-out)
+    print(f"\n   Executing with ADK Runner + InMemorySessionService (runner.run_async)...")
     print(f"\n   Stage 1: ParallelAgent (fan-out)")
 
-    web_search = parallel_stage.sub_agents[0]
-    arxiv_search = parallel_stage.sub_agents[1]
-    scholar_search = parallel_stage.sub_agents[2]
+    run = await run_adk(workflow, query, state={"query": query})
 
-    async def run_web():
-        print(f"      → {web_search.name} running...")
-        result = web_search.search(client, query)
-        print(f"      ✓ {web_search.name}: Found {result.get('total_found', 0)} sources")
-        return result
+    search_results = _search_payloads(run.state)
+    for result, name in zip(search_results, ("web_search", "arxiv_search", "scholar_search")):
+        print(f"      ✓ {name}: Found {result.get('total_found', 0)} sources")
 
-    async def run_arxiv():
-        print(f"      → {arxiv_search.name} running...")
-        result = arxiv_search.search(client, query)
-        print(f"      ✓ {arxiv_search.name}: Found {result.get('total_found', 0)} sources")
-        return result
-
-    async def run_scholar():
-        print(f"      → {scholar_search.name} running...")
-        result = scholar_search.search(client, query)
-        print(f"      ✓ {scholar_search.name}: Found {result.get('total_found', 0)} sources")
-        return result
-
-    # Run all searches in parallel (parallel execution with asyncio.gather)
-    search_results = await asyncio.gather(run_web(), run_arxiv(), run_scholar())
-
-    # STAGE 2: Aggregate results (fan-in)
     print(f"\n   Stage 2: Aggregator (fan-in)")
-    print(f"      → {aggregator.name} aggregating results...")
-
-    aggregated = aggregator.aggregate(client, list(search_results))
+    aggregated = parse_json(run.state.get(AGGREGATED_KEY))
+    if aggregated is None:
+        total = sum(r.get('total_found', 0) for r in search_results)
+        aggregated = {
+            'total_sources': total,
+            'unique_sources': total,
+            'top_sources': [],
+            'sources_by_type': {'web': 0, 'arxiv': 0, 'scholar': 0},
+            'aggregation_summary': 'Aggregation failed - JSON parse error',
+        }
+    aggregated['_metadata'] = {
+        'agent': aggregator.name,
+        'execution': 'adk_runner',
+        'input_sources': len(search_results),
+    }
 
     print(f"      ✓ Total: {aggregated.get('total_sources', 0)} sources")
     print(f"      ✓ Unique: {aggregated.get('unique_sources', 0)} sources")
     print(f"      ✓ Top sources: {len(aggregated.get('top_sources', []))}")
 
+    overlap = check_overlap(timeline)
+    print(f"\n   Concurrency check (from the timestamps above):")
+    print(f"      ✓ Searches overlapped in time: {overlap['searches_overlapped']}")
+    print(f"      ✓ Aggregator started after all 3 searches finished: "
+          f"{overlap['aggregator_after_all_searches']}")
     print(f"   ✅ Workflow execution completed")
 
     return {
         'query': query,
-        'raw_searches': list(search_results),
+        'raw_searches': search_results,
         'aggregated_sources': aggregated,
-        'workflow': workflow,  # Include the actual SequentialAgent object
-        'parallel_agent': parallel_stage,  # Include the actual ParallelAgent object
+        'timeline': timeline,
+        'concurrency': overlap,
+        'workflow': workflow,  # The actual SequentialAgent object that ADK ran
+        'parallel_agent': parallel_stage,  # The actual ParallelAgent object
         'pattern': 'ADK ParallelAgent + SequentialAgent',
-        'execution_mode': 'direct'
+        'execution_mode': 'adk_runner'
     }

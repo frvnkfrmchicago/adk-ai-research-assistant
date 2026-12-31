@@ -1,49 +1,8 @@
 import os
 import asyncio
-import time
 from google import genai
 from utils.config import config
 from agents.orchestrator import execute_research_workflow, generate_research_report
-
-
-class _RetryModels:
-    """Wraps ``client.models`` and retries transient Gemini errors.
-
-    The free tier of ``gemini-3.8-flash`` sometimes answers 503 (high demand)
-    or 429 (rate limit). Those clear on their own, so wait and try again.
-    """
-
-    _TRANSIENT = ("503", "429", "UNAVAILABLE", "RESOURCE_EXHAUSTED", "overloaded", "high demand")
-
-    def __init__(self, models, attempts: int = 6):
-        self._models = models
-        self._attempts = attempts
-
-    def __getattr__(self, name):
-        return getattr(self._models, name)
-
-    def generate_content(self, *args, **kwargs):
-        for attempt in range(1, self._attempts + 1):
-            try:
-                return self._models.generate_content(*args, **kwargs)
-            except Exception as exc:
-                transient = any(code in str(exc) for code in self._TRANSIENT)
-                if not transient or attempt == self._attempts:
-                    raise
-                wait_seconds = min(60, 4 * 2 ** (attempt - 1))
-                print(f"   Gemini is busy (attempt {attempt}/{self._attempts}). Retrying in {wait_seconds}s...")
-                time.sleep(wait_seconds)
-
-
-class _RetryClient:
-    """A ``genai.Client`` stand-in whose ``models.generate_content`` retries."""
-
-    def __init__(self, client, attempts: int = 6):
-        self._client = client
-        self.models = _RetryModels(client.models, attempts)
-
-    def __getattr__(self, name):
-        return getattr(self._client, name)
 
 
 async def main():
@@ -80,14 +39,13 @@ async def main():
             )
             print(f"   ✓ Client initialized with Vertex AI")
         else:
-            print("\n❌ No authentication method available")
-            return
+            raise RuntimeError("No authentication method available. Configure a Gemini API key or Vertex AI credentials.")
     except Exception as e:
         print(f"\n❌ Failed to initialize client: {e}")
-        return
+        raise
 
-    # Retry transient 503/429 answers from Gemini instead of failing the whole run
-    client = _RetryClient(client)
+    # Transient 503/429 answers from Gemini are retried inside the ADK model adapter
+    # (agents/adk_runtime.py), so a busy model does not fail the whole run.
 
     # Sample research queries
     queries = [
@@ -169,6 +127,7 @@ async def main():
         print(f"\n❌ Error executing workflow: {e}")
         import traceback
         traceback.print_exc()
+        raise
 
 
 if __name__ == "__main__":

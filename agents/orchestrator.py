@@ -4,8 +4,9 @@ from google import genai
 from agents.researcher import execute_research_loop
 from agents.source_gatherer import execute_source_gathering
 from agents.other_agents import FactCheckAgent, SynthesisAgent, CitationAgent
-from agents.router import DomainClassifierAgent
+from agents.router import check_routing_determinism
 from agents.evaluator import PerformanceEvaluator
+from utils.config import config
 
 
 async def execute_research_workflow(
@@ -18,12 +19,15 @@ async def execute_research_workflow(
     Execute complete research assistant workflow.
 
     This function implements the SequentialAgent pattern:
-    - Stage 1: Domain Classification 
-    - Stage 2: Source Gathering 
-    - Stage 3: Research Refinement
+    - Stage 1: Domain Classification (run twice to confirm routing is deterministic)
+    - Stage 2: Source Gathering (ParallelAgent inside a SequentialAgent)
+    - Stage 3: Research Refinement (LoopAgent, fed with the Stage 2 sources)
     - Stage 4: Fact Checking (LlmAgent)
     - Stage 5: Synthesis (LlmAgent)
     - Stage 6: Citation Generation (LlmAgent)
+    - Stage 7: Performance Evaluation
+
+    Every agent runs through ADK's ``Runner`` with an ``InMemorySessionService``.
 
     Args:
         client: Configured genai.Client
@@ -39,7 +43,7 @@ async def execute_research_workflow(
     print("="*80)
     print(f"\n Research Query: {query}")
     print(f"   Pattern: SequentialAgent")
-    print(f"   Execution: (ADK agents + agent.run_async())")
+    print(f"   Execution: ADK Runner + InMemorySessionService (runner.run_async)")
     print(f"   Model: {model}")
 
     # Track execution time for performance evaluation
@@ -49,7 +53,7 @@ async def execute_research_workflow(
         'query': query,
         'model': model,
         'pattern': 'SequentialAgent',
-        'execution_mode': 'direct'
+        'execution_mode': 'adk_runner'
     }
 
     # ========================================================================
@@ -59,14 +63,24 @@ async def execute_research_workflow(
     print("STAGE 1: Domain Classification ")
     print("-"*80)
 
-    domain_classifier = DomainClassifierAgent(model=model)
-    classification = domain_classifier.classify(client=client, query=query)
+    # Same query, two independent ADK runs of the same classifier (temperature 0.3, JSON output)
+    routing_runs, routing_consistent = await check_routing_determinism(
+        client, query, model=model, runs=2
+    )
+    for run_number, routing in enumerate(routing_runs, 1):
+        print(f"   Router run {run_number}: Domain: {routing.get('domain', 'unknown')} | "
+              f"Confidence: {routing.get('confidence', 0):.2f}")
+    print(f"   ✓ Router consistent across runs: {routing_consistent}")
+
+    classification = routing_runs[0]
 
     print(f"   ✓ Domain: {classification.get('domain', 'unknown')}")
     print(f"   ✓ Confidence: {classification.get('confidence', 0):.2f}")
     print(f"   ✓ Complexity: {classification.get('complexity', 'unknown')}")
     print(f"   ✓ Recommended sources: {', '.join(classification.get('recommended_sources', []))}")
 
+    workflow_results['stage_1_routing_runs'] = routing_runs
+    workflow_results['stage_1_routing_consistent'] = routing_consistent
     workflow_results['stage_1_classification'] = classification
 
     # ========================================================================
@@ -90,7 +104,9 @@ async def execute_research_workflow(
         client=client,
         query=query,
         max_iterations=max_iterations,
-        model=model
+        model=model,
+        sources=sources,
+        quality_threshold=config.quality_threshold,
     )
     workflow_results['stage_3_research'] = research
 
@@ -102,7 +118,7 @@ async def execute_research_workflow(
     print("-"*80)
 
     fact_checker = FactCheckAgent(model=model)
-    fact_check = fact_checker.check(
+    fact_check = await fact_checker.check(
         client=client,
         answer=research['final_answer'],
         sources=sources
@@ -122,7 +138,7 @@ async def execute_research_workflow(
     print("-"*80)
 
     synthesizer = SynthesisAgent(model=model)
-    synthesis = synthesizer.synthesize(
+    synthesis = await synthesizer.synthesize(
         client=client,
         query=query,
         answer=research['final_answer'],
@@ -145,7 +161,7 @@ async def execute_research_workflow(
     print("-"*80)
 
     citation_formatter = CitationAgent(model=model)
-    citations = citation_formatter.format_citations(client=client, sources=sources)
+    citations = await citation_formatter.format_citations(client=client, sources=sources)
 
     print(f"   ✓ Citations formatted")
     print(f"   ✓ Total Citations: {citations.get('total_citations', 0)}")
@@ -154,39 +170,9 @@ async def execute_research_workflow(
     workflow_results['stage_6_citations'] = citations
 
     # ========================================================================
-    # WORKFLOW SUMMARY
-    # ========================================================================
-    print("\n" + "="*80)
-    print("WORKFLOW COMPLETED")
-    print("="*80)
-    print(f"\n. All 7 stages executed successfully")
-    print(f"\n. Results Summary:")
-    print(f"   • Query: {query}")
-    print(f"   • Domain: {classification.get('domain', 'unknown')}")
-    print(f"   • Sources Found: {sources['aggregated_sources'].get('total_sources', 0)}")
-    print(f"   • Research Iterations: {research['iterations_run']}")
-    print(f"   • Credibility Score: {fact_check.get('credibility_score', 0):.2f}")
-    print(f"   • Citations: {citations.get('total_citations', 0)}")
-    print(f"\n  Execution Method:")
-    print(f"   ✓ All agents inherit from ADK base classes")
-    print(f"   ✓ Executed via agent.run_async() with genai.Client")
-    print(f"   ✓ No ADK server deployment required")
-    print(f"   ✓ Real LLM output from Vertex AI Gemini")
-
-    # ========================================================================
     # STAGE 7: Performance Evaluation
     # ========================================================================
-    # TODO 8: Track workflow performance metrics 
-    #
-    # Instantiate PerformanceEvaluator and record the workflow results.
-    #
-    # Steps:
-    # 1. Calculate execution time
-    # 2. Create evaluator
-    # 3. Record metrics
-    # 4. Get summary
-    # 5. Add to workflow_results
-   
+    # Records this run in a PerformanceEvaluator and summarizes health and bottlenecks.
     print("\n" + "-"*80)
     print("STAGE 7: Performance Evaluation")
     print("-"*80)
@@ -215,7 +201,6 @@ async def execute_research_workflow(
     # 4. Health status, performance score and bottlenecks
     performance_summary = evaluator.analyze_performance()
 
-    # This section will work once you complete TODO 8
     if execution_time and evaluator and performance_summary:
         print(f"   ✓ Execution Time: {execution_time:.2f}s")
         print(f"   ✓ Performance Score: {performance_summary['performance_score']:.2f}")
@@ -233,8 +218,29 @@ async def execute_research_workflow(
             'evaluator': evaluator
         }
     else:
-        print(f"   ⚠️  Performance evaluation not implemented (complete TODO 8)")
+        print(f"   ⚠️  Performance evaluation produced no summary")
         workflow_results['stage_7_performance'] = None
+
+    # ========================================================================
+    # WORKFLOW SUMMARY
+    # ========================================================================
+    print("\n" + "="*80)
+    print("WORKFLOW COMPLETED")
+    print("="*80)
+    print(f"\n. All 7 stages executed successfully")
+    print(f"\n. Results Summary:")
+    print(f"   • Query: {query}")
+    print(f"   • Domain: {classification.get('domain', 'unknown')}")
+    print(f"   • Sources Found: {sources['aggregated_sources'].get('total_sources', 0)}")
+    print(f"   • Research Iterations: {research['iterations_run']}")
+    print(f"   • Credibility Score: {fact_check.get('credibility_score', 0):.2f}")
+    print(f"   • Citations: {citations.get('total_citations', 0)}")
+    print(f"\n  Execution Method:")
+    print(f"   ✓ Every model-driven stage ran through ADK Runner + InMemorySessionService")
+    print(f"   ✓ ParallelAgent, SequentialAgent and LoopAgent scheduled by ADK")
+    print(f"   ✓ Stage 2 sources reached the Stage 3 researcher through session state")
+    print(f"   ✓ Configured model output through the supplied genai.Client")
+
 
     return workflow_results
 
