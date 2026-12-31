@@ -71,13 +71,14 @@ The tests run the whole workflow against a fake Gemini client and check the rubr
 
 ## Run notes
 
-From the custom query run on December 30, 2026, with `gemini-3.8-flash`:
+From the custom query run on December 30, 2026, inside the Udacity VM Lab, with Vertex AI Gemini through the lab account and `gemini-3.8-flash`:
 
 - The domain router classified the query as `computer_science` with 0.95 confidence.
 - The research loop took 1 iteration. The critic scored the first answer 0.94 (excellent), so the loop stopped instead of using all 3.
-- Source gathering found 18 sources (6 web, 6 arXiv, 6 Scholar). Fact checking gave a credibility score of 0.86 with 5 verified claims. Citation formatting produced 10 citations in APA style.
+- Source gathering found 18 sources (6 web, 6 arXiv, 6 Scholar). Fact checking gave a credibility score of 0.88 with 5 verified claims. Citation formatting produced 10 citations in APA style.
 - The performance score was 0.94 with health status `excellent`. The one bottleneck reported was slow response time.
-- Wall clock time was 1375.6 seconds (about 23 minutes). Five model calls hit Gemini's 503 "high demand" answer and had to wait and retry, which is most of that time.
+- Wall clock time was 136.7 seconds. Vertex AI answered every call on the first try, so the retry wrapper never had to wait.
+- An earlier run of the same code through the Gemini API free tier took 1375.6 seconds because five calls answered 503 and had to retry. The console output of that run is kept in `sample_run-apikey-version.log`.
 - Observation on the sources: the three search agents generate plausible results with Gemini rather than calling real search APIs, and the fact checker flagged several arXiv IDs in the answer as likely fabricated. The bibliography shows the workflow's citation formatting, not sources to trust without checking.
 
 ## Project layout
@@ -94,5 +95,6 @@ utils/config.py             Environment settings
 tests/test_workflow.py      Rubric checks with a fake client
 .env.example                Settings template
 research_report.md          Report from the custom query run
-sample_run.log              Console output from the custom query run
+sample_run.log              Console output of the lab run (Vertex AI)
+sample_run-apikey-version.log  Console output of the earlier Gemini API free tier run
 ```

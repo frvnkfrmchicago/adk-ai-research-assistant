@@ -4,13 +4,13 @@ AI RESEARCH ASSISTANT
 ================================================================================
 
  Configuration:
-   Project ID: gen-lang-client-0975921317
+   Project ID: lab19366369-1798671410
    Location: global
    Model: gemini-3.8-flash
 
 🔧 Initializing genai.Client...
-   Using Gemini API key authentication...
-   ✓ Client initialized with API key
+   Using Vertex AI authentication...
+   ✓ Client initialized with Vertex AI
 
 📝 Sample Research Queries:
    1. What are the latest advances in quantum computing error correction?
@@ -37,7 +37,6 @@ AI RESEARCH ASSISTANT - EXECUTION
 --------------------------------------------------------------------------------
 STAGE 1: Domain Classification 
 --------------------------------------------------------------------------------
-   Gemini is busy (attempt 1/6). Retrying in 4s...
    ✓ Domain: computer_science
    ✓ Confidence: 0.95
    ✓ Complexity: high
@@ -65,15 +64,13 @@ STAGE 2: Source Gathering
       → arxiv_search running...
       ✓ arxiv_search: Found 6 sources
       → scholar_search running...
-   Gemini is busy (attempt 1/6). Retrying in 4s...
       ✓ scholar_search: Found 6 sources
 
    Stage 2: Aggregator (fan-in)
       → source_aggregator aggregating results...
-   Gemini is busy (attempt 1/6). Retrying in 4s...
       ✓ Total: 18 sources
       ✓ Unique: 18 sources
-      ✓ Top sources: 14
+      ✓ Top sources: 12
    ✅ Workflow execution completed
 
 --------------------------------------------------------------------------------
@@ -90,7 +87,6 @@ STAGE 3: Research Refinement
 
    Iteration 1/3
       → researcher generating answer...
-   Gemini is busy (attempt 1/6). Retrying in 4s...
       ✓ Answer generated (confidence: high)
       → critic evaluating quality...
       ✓ Quality: excellent (score: 0.94)
@@ -100,22 +96,21 @@ STAGE 3: Research Refinement
 --------------------------------------------------------------------------------
 STAGE 4: Fact Checking (LlmAgent)
 --------------------------------------------------------------------------------
-   ✓ Credibility Score: 0.86
-   ✓ Verified Claims: 5
-   ✓ Questionable Claims: 1
+   ✓ Credibility Score: 0.88
+   ✓ Verified Claims: 6
+   ✓ Questionable Claims: 2
 
 --------------------------------------------------------------------------------
 STAGE 5: Synthesis (LlmAgent)
 --------------------------------------------------------------------------------
    ✓ Synthesis completed
-   ✓ Key Insights: 5
+   ✓ Key Insights: 3
    ✓ Themes: 5
    ✓ Coherence Score: 0.94
 
 --------------------------------------------------------------------------------
 STAGE 6: Citation Generation (LlmAgent)
 --------------------------------------------------------------------------------
-   Gemini is busy (attempt 1/6). Retrying in 4s...
    ✓ Citations formatted
    ✓ Total Citations: 10
    ✓ Style: APA
@@ -131,7 +126,7 @@ WORKFLOW COMPLETED
    • Domain: computer_science
    • Sources Found: 18
    • Research Iterations: 1
-   • Credibility Score: 0.86
+   • Credibility Score: 0.88
    • Citations: 10
 
   Execution Method:
@@ -143,7 +138,7 @@ WORKFLOW COMPLETED
 --------------------------------------------------------------------------------
 STAGE 7: Performance Evaluation
 --------------------------------------------------------------------------------
-   ✓ Execution Time: 1375.60s
+   ✓ Execution Time: 136.73s
    ✓ Performance Score: 0.94
    ✓ Health Status: excellent
    ✓ Queries Processed: 1
@@ -151,7 +146,7 @@ STAGE 7: Performance Evaluation
       • Slow response times - optimize source gathering
 
 📄 Generating research report...
-   ✓ Report saved to: /Users/franklawrencejr./.hermes/cache/scratch/udacity-nd906/course2-starter/project-starter/research_report.md
+   ✓ Report saved to: /voc/work/c2-research/research_report.md
 
 ================================================================================
 RESEARCH REPORT PREVIEW
@@ -160,10 +155,10 @@ RESEARCH REPORT PREVIEW
 # Research Report: How do forward deployed engineers secure AI agents in production environments?
 
 ## Executive Summary
-Forward Deployed Engineers secure production AI agents through an infrastructure-centric defense-in-depth framework that combines ephemeral runtime sandboxing, dynamic least-privilege identity management, hybrid input-output guardrails, and deterministic human approval checkpoints.
+Forward deployed engineers secure enterprise AI agents through a comprehensive defense-in-depth framework that incorporates microVM runtime isolation, least-privilege ephemeral credentialing, and deterministic guardrails. By combining human-in-the-loop checkpoints for critical side-effects with full-graph semantic observability, this architecture effectively neutralizes AI-native threats like indirect prompt injection and excessive agency.
 
 **Domain:** computer_science
-**Credibility Score:** 0.86/1.00
+**Credibility Score:** 0.88/1.00
 **Sources Consulted:** 18
 **Research Iterations:** 1
 
@@ -171,15 +166,13 @@ Forward Deployed Engineers secure production AI agents through an infrastructure
 
 ## Research Findings
 
-The enterprise deployment of autonomous AI agents introduces an expanded threat landscape characterized by non-deterministic reasoning, direct and indirect prompt injection, and arbitrary external tool execution. Consequently, Forward Deployed Engineers (FDEs) cannot rely exclusively on foundational model alignment or probabilistic guardrails. Instead, they engineer a defense-in-depth architecture that systematically isolates non-deterministic agent workflows within deterministic, enterprise-grade security boundaries, decoupling reasoning from high-privilege execution environments.
+The operationalization of autonomous AI agents within enterprise production environments introduces a paradigm shift in application security. Unlike traditional static machine learning models or stateless conversational interfaces, agentic systems exhibit functional agency—the autonomy to interpret context, query internal datastores, dynamically synthesize code, and invoke external APIs. Consequently, forward deployed engineers (FDEs) face threat vectors that transcend conventional software vulnerabilities, confronting novel AI-native failure modes including indirect prompt injection, confused deputy exploits, and unintended privilege escalation through recursive tool use. To counteract these risks, FDEs employ an architectural defense-in-depth model that bridges enterprise cybersecurity with model-level containment strategies.
 
-At the infrastructure layer, runtime containment serves as the foundational barrier against exploitation. FDEs deploy execution runtimes within ephemeral microVMs (such as AWS Firecracker) or secure container sandboxes (e.g., gVisor, WebAssembly) enforced by strict network egress allowlists. This architecture mitigates the blast radius of potential Remote Code Execution (RCE) and prevents data exfiltration. Tool mediation is concurrently reinforced through zero-trust identity architectures: persistent administrative credentials are substituted with ephemeral, dynamically brokered tokens, ensuring agentic operations adhere strictly to the principle of least privilege.
+At the foundational execution layer, securing agents requires eliminating ambient host access through strict runtime isolation. FDEs containerize dynamic execution environments using lightweight micro-virtual machines—such as AWS Firecracker and gVisor—or isolated WebAssembly (Wasm) runtimes. This architectural containment guarantees that even if a model's contextual reasoning is hijacked via malicious input, resulting code executions cannot trav
 
-To safeguard the integrity of tool interactions, FDEs deploy a dual-layer validation framework that pairs semantic safety classifiers with deterministic schema validation. Pre-execution
+... (report continues, total 9953 characters)
 
-... (report continues, total 9169 characters)
-
-Full report saved to: /Users/franklawrencejr./.hermes/cache/scratch/udacity-nd906/course2-starter/project-starter/research_report.md
+Full report saved to: /voc/work/c2-research/research_report.md
 
 ================================================================================
 EXECUTION SUMMARY
@@ -189,11 +182,10 @@ EXECUTION SUMMARY
    • Total Stages: 7
    • Research Iterations: 1
    • Sources Found: 18
-   • Credibility Score: 0.86
+   • Credibility Score: 0.88
    • Citations: 10
-   • Execution Time: 1375.60s
+   • Execution Time: 136.73s
    • Performance Score: 0.94
    • Health Status: excellent
 
  Execution successful!
-EXIT_CODE=0
